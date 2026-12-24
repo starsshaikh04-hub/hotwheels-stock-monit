@@ -1,3 +1,4 @@
+
 import os
 import requests
 from playwright.sync_api import sync_playwright
@@ -31,52 +32,6 @@ BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHAT_ID = os.getenv("CHAT_ID")
 
 
-def telegram(message):
-    if not BOT_TOKEN or not CHAT_ID:
-        print("Telegram credentials missing")
-        return
-
-    try:
-        response = requests.post(
-            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-            data={
-                "chat_id": CHAT_ID,
-                "text": message
-            },
-            timeout=20
-        )
-        response.raise_for_status()
-        print("Telegram notification sent")
-
-    except Exception as error:
-        print("Telegram error:", error)
-
-
-def detect_stock(text):
-    text = text.lower()
-
-    unavailable = [
-        "out of stock",
-        "sold out",
-        "currently unavailable",
-        "not available"
-    ]
-
-    available = [
-        "add to cart",
-        "add to basket",
-        "buy now"
-    ]
-
-    if any(word in text for word in unavailable):
-        return "OUT OF STOCK"
-
-    if any(word in text for word in available):
-        return "IN STOCK"
-
-    return "UNKNOWN"
-
-
 def check_product(browser, product, pin):
     print("\n" + "=" * 45)
     print("Platform:", product["platform"])
@@ -94,34 +49,21 @@ def check_product(browser, product, pin):
 
         page.wait_for_timeout(4000)
 
-        print("HTTP status:",
-              response.status if response else "No response")
-
+        status = response.status if response else "No response"
+        print("HTTP status:", status)
         print("Page title:", page.title())
-        print("Final URL:", page.url)
 
-        text = page.locator("body").inner_text(
-            timeout=15000
-        )
+        if status != 200:
+            print("Stock: UNKNOWN")
+            return
 
-        print("Page preview:")
-        print(text[:600].replace("\n", " "))
+        text = page.locator("body").inner_text(timeout=15000)
+        print("Page preview:", text[:400].replace("\n", " "))
 
-        stock = detect_stock(text)
-
-        print("Stock:", stock)
-
-        if stock == "IN STOCK":
-            telegram(
-                "HOT WHEELS STOCK ALERT!\n"
-                f"Platform: {product['platform']}\n"
-                f"Product: {product['name']}\n"
-                f"PIN: {pin}\n"
-                f"Link: {product['url']}"
-            )
+        print("Stock: UNKNOWN - PIN-specific verification required")
 
     except Exception as error:
-        print("Check failed:", str(error)[:500])
+        print("Check failed:", str(error)[:300])
         print("Stock: UNKNOWN")
 
     finally:
@@ -129,18 +71,19 @@ def check_product(browser, product, pin):
 
 
 def main():
-    print("HOT WHEELS MULTI-PLATFORM DIAGNOSTIC")
+    print("HOT WHEELS STOCK MONITOR")
     print("PIN codes:", PINS)
     print("Products:", len(PRODUCTS))
 
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
 
-        for pin in PINS:
-            for product in PRODUCTS:
-                check_product(browser, product, pin)
-
-        browser.close()
+        try:
+            for pin in PINS:
+                for product in PRODUCTS:
+                    check_product(browser, product, pin)
+        finally:
+            browser.close()
 
     print("\nDiagnostic completed.")
 
