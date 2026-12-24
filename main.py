@@ -1,52 +1,126 @@
-import urllib.request
-import urllib.error
 
-PIN_CODE = "400058"
+import os
+import re
+import requests
+from playwright.sync_api import sync_playwright
+
+PINS = ["400056", "400097"]
 
 PRODUCTS = [
     {
-        "name": "Hot Wheels HW 21 Ford Bronco",
-        "url": "https://www.zepto.com/pn/hot-wheels-worldwide-basic-car-hw-21-ford-bronco-die-cast-toy-car-for-kids-collectors/pvid/4e7b92b5-a92b-40c9-bbe2-60aa0bc70a30"
+        "platform": "Blinkit",
+        "name": "Hot Wheels Nissan Skyline GT-R",
+        "url": "https://blinkit.com/prn/x/prid/1494391"
     },
     {
-        "name": "Hot Wheels HW MINI JCW Electric",
-        "url": "https://www.zepto.com/pn/hot-wheels-worldwide-basic-car-hw-mini-jcw-electric-toy-car-for-kids-collectors/pvid/c2d30a54-2332-4467-ab45-ab00cf049196"
+        "platform": "Instamart",
+        "name": "Hot Wheels Ferrari Dino 206 GT",
+        "url": "https://instamart.in/item/VG21TJ2LBV?share=true"
+    },
+    {
+        "platform": "Zepto",
+        "name": "Hot Wheels Porsche 911 Carrera RS 2.7",
+        "url": "https://www.zepto.com/pn/hot-wheels-worldwide-basic-car-hw-porsche-911-carrera-rs-27/pvid/7a5b5b13-1a6c-455b-abf1-a729590305fd"
+    },
+    {
+        "platform": "FirstCry",
+        "name": "Hot Wheels McLaren F1",
+        "url": "https://www.firstcry.com/hot+wheels/hot+wheels+mclaren+f1%28hw+fan+driven+series%29+die+cast+mode+royal+blue/25045642/product-detail"
     }
 ]
 
-def check_product(product):
-    print("\n----------------------------")
-    print("Product:", product["name"])
-    print("PIN:", PIN_CODE)
+BOT_TOKEN = os.getenv("BOT_TOKEN")
+CHAT_ID = os.getenv("CHAT_ID")
 
-    request = urllib.request.Request(
-        product["url"],
-        headers={"User-Agent": "Mozilla/5.0"}
-    )
+def telegram(message):
+    if not BOT_TOKEN or not CHAT_ID:
+        print("Telegram secrets missing")
+        return
 
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            print("HTTP status:", response.status)
-            print("Content-Type:", response.headers.get("Content-Type"))
-            body = response.read(1000).decode("utf-8", errors="replace")
-            print("Response preview:")
-            print(body[:500])
-            print("Stock: UNKNOWN")
+        requests.post(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+            data={"chat_id": CHAT_ID, "text": message},
+            timeout=20
+        ).raise_for_status()
+    except Exception as error:
+        print("Telegram error:", error)
 
-    except urllib.error.HTTPError as error:
-        print("HTTP status:", error.code)
-        print("Content-Type:", error.headers.get("Content-Type"))
-        print("Response preview:")
-        print(error.read(500).decode("utf-8", errors="replace"))
-        print("Stock: UNKNOWN")
+def detect_stock(text):
+    text = text.lower()
+
+    unavailable = [
+        "out of stock",
+        "sold out",
+        "currently unavailable",
+        "not available"
+    ]
+
+    available = [
+        "add to cart",
+        "add to basket",
+        "buy now"
+    ]
+
+    if any(word in text for word in unavailable):
+        return "OUT OF STOCK"
+
+    if any(word in text for word in available):
+        return "IN STOCK"
+
+    return "UNKNOWN"
+
+def check_product(browser, product, pin):
+    print("\n----------------------------")
+    print(product["platform"], "-", product["name"])
+    print("PIN:", pin)
+
+    page = browser.new_page()
+
+    try:
+        page.goto(
+            product["url"],
+            wait_until="domcontentloaded",
+            timeout=45000
+        )
+
+        page.wait_for_timeout(3000)
+        text = page.locator("body").inner_text(timeout=15000)
+        stock = detect_stock(text)
+
+        print("Stock:", stock)
+
+        if stock == "IN STOCK":
+            telegram(
+                "HOT WHEELS STOCK ALERT!\n"
+                f"Platform: {product['platform']}\n"
+                f"Product: {product['name']}\n"
+                f"PIN: {pin}\n"
+                f"Link: {product['url']}"
+            )
 
     except Exception as error:
-        print("Error:", error)
+        print("Check failed:", str(error)[:300])
         print("Stock: UNKNOWN")
 
-if __name__ == "__main__":
-    print("ZEPT0 HOT WHEELS DIAGNOSTIC")
-    print("PIN:", PIN_CODE)
+    finally:
+        page.close()
 
-    for product in PRODUCTS:
-        check_product(product)
+def main():
+    print("HOT WHEELS MULTI-PLATFORM MONITOR")
+    print("PIN codes:", ", ".join(PINS))
+    print("Products:", len(PRODUCTS))
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+
+        for pin in PINS:
+            for product in PRODUCTS:
+                check_product(browser, product, pin)
+
+        browser.close()
+
+    print("\nMonitoring run completed.")
+
+if __name__ == "__main__":
+    main()
