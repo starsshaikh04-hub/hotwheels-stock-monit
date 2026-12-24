@@ -1,29 +1,55 @@
+import os
+import json
+import urllib.request
+import urllib.parse
 
-name: Hot Wheels Monitor
+BOT_TOKEN = os.environ["BOT_TOKEN"]
+CHAT_ID = os.environ["CHAT_ID"]
 
-on:
-  workflow_dispatch:
+PIN_CODES = ["400056", "400097"]
 
-jobs:
-  monitor:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+PRODUCTS = [
+    {
+        "store": "Blinkit",
+        "name": "Hot Wheels Dino 206 GT",
+        "url": "https://blinkit.com/prn/x/prid/1493293"
+    },
+    {
+        "store": "Blinkit",
+        "name": "Hot Wheels Nissan Skyline GT-R",
+        "url": "https://blinkit.com/prn/x/prid/1494391"
+    },
+    {
+        "store": "Swiggy Instamart",
+        "name": "Hot Wheels Dino 206 GT",
+        "url": "https://instamart.in/item/VG21TJ2LBV?share=true"
+    },
+    {
+        "store": "Zepto",
+        "name": "Hot Wheels Quick Chat",
+        "url": "https://www.zepto.com/pn/hot-wheels-worldwide-basic-hw-quick-chat-car-toy-for-kids-collectors/pvid/cd4a0e95-7245-4964-9fe4-b36be0000e53"
+    }
+]
 
-      - name: Check repository files
-        run: |
-          pwd
-          ls -la
-          git rev-parse HEAD
+def send_telegram(message):
+    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
+    data = urllib.parse.urlencode({
+        "chat_id": CHAT_ID,
+        "text": message
+    }).encode()
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
+    request = urllib.request.Request(url, data=data)
 
-      - name: Run monitor
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
-        run: python main.py
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.loads(response.read().decode())["ok"]
+
+if __name__ == "__main__":
+    message = (
+        "Hot Wheels Monitor is configured!\n\n"
+        f"Products listed: {len(PRODUCTS)}\n"
+        f"PIN codes: {', '.join(PIN_CODES)}\n\n"
+        "Live stock checking is the next setup step."
+    )
+
+    if send_telegram(message):
+        print("Telegram notification sent successfully.")
