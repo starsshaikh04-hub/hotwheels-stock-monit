@@ -1,3 +1,4 @@
+
 name: Hot Wheels Monitor
 
 on:
@@ -9,6 +10,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Check repository files
+        run: |
+          pwd
+          ls -la
+          git rev-parse HEAD
 
       - name: Set up Python
         uses: actions/setup-python@v5
