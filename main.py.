@@ -1,25 +1,29 @@
-import os
-import json
-import urllib.request
-import urllib.parse
 
-BOT_TOKEN = os.environ["BOT_TOKEN"]
-CHAT_ID = os.environ["CHAT_ID"]
+name: Hot Wheels Monitor
 
-def send_telegram(message):
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage"
-    data = urllib.parse.urlencode({
-        "chat_id": CHAT_ID,
-        "text": message
-    }).encode()
+on:
+  workflow_dispatch:
 
-    request = urllib.request.Request(url, data=data)
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    with urllib.request.urlopen(request, timeout=20) as response:
-        result = json.loads(response.read().decode())
+      - name: Check repository files
+        run: |
+          pwd
+          ls -la
+          git rev-parse HEAD
 
-    return result.get("ok", False)
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
-if __name__ == "__main__":
-    if send_telegram("Hot Wheels Monitor: Telegram connection successful!"):
-        print("Telegram connected successfully.")
+      - name: Run monitor
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: python main.py
