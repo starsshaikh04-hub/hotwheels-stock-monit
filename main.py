@@ -1,6 +1,4 @@
-
 import os
-import re
 import requests
 from playwright.sync_api import sync_playwright
 
@@ -32,19 +30,27 @@ PRODUCTS = [
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 CHAT_ID = os.getenv("CHAT_ID")
 
+
 def telegram(message):
     if not BOT_TOKEN or not CHAT_ID:
-        print("Telegram secrets missing")
+        print("Telegram credentials missing")
         return
 
     try:
-        requests.post(
+        response = requests.post(
             f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-            data={"chat_id": CHAT_ID, "text": message},
+            data={
+                "chat_id": CHAT_ID,
+                "text": message
+            },
             timeout=20
-        ).raise_for_status()
+        )
+        response.raise_for_status()
+        print("Telegram notification sent")
+
     except Exception as error:
         print("Telegram error:", error)
+
 
 def detect_stock(text):
     text = text.lower()
@@ -70,22 +76,37 @@ def detect_stock(text):
 
     return "UNKNOWN"
 
+
 def check_product(browser, product, pin):
-    print("\n----------------------------")
-    print(product["platform"], "-", product["name"])
+    print("\n" + "=" * 45)
+    print("Platform:", product["platform"])
+    print("Product:", product["name"])
     print("PIN:", pin)
 
     page = browser.new_page()
 
     try:
-        page.goto(
+        response = page.goto(
             product["url"],
             wait_until="domcontentloaded",
             timeout=45000
         )
 
-        page.wait_for_timeout(3000)
-        text = page.locator("body").inner_text(timeout=15000)
+        page.wait_for_timeout(4000)
+
+        print("HTTP status:",
+              response.status if response else "No response")
+
+        print("Page title:", page.title())
+        print("Final URL:", page.url)
+
+        text = page.locator("body").inner_text(
+            timeout=15000
+        )
+
+        print("Page preview:")
+        print(text[:600].replace("\n", " "))
+
         stock = detect_stock(text)
 
         print("Stock:", stock)
@@ -100,15 +121,16 @@ def check_product(browser, product, pin):
             )
 
     except Exception as error:
-        print("Check failed:", str(error)[:300])
+        print("Check failed:", str(error)[:500])
         print("Stock: UNKNOWN")
 
     finally:
         page.close()
 
+
 def main():
-    print("HOT WHEELS MULTI-PLATFORM MONITOR")
-    print("PIN codes:", ", ".join(PINS))
+    print("HOT WHEELS MULTI-PLATFORM DIAGNOSTIC")
+    print("PIN codes:", PINS)
     print("Products:", len(PRODUCTS))
 
     with sync_playwright() as p:
@@ -120,7 +142,8 @@ def main():
 
         browser.close()
 
-    print("\nMonitoring run completed.")
+    print("\nDiagnostic completed.")
+
 
 if __name__ == "__main__":
     main()
